@@ -43,15 +43,17 @@ npm run lint     # Lint
 
 **Frontend** (`frontend/src/`) — React 19, TypeScript, Tailwind CSS v4, Vite.
 
-- `types/` — shared TypeScript types (`Operation`, request/response interfaces)
-- `api/calculator.ts` — single `calculate()` fetch function; base URL from `VITE_API_URL` env var
+- `types/` — shared TypeScript types (`Operation`, `CalculateRequest`, `EvaluateRequest`, response interfaces)
+- `api/calculator.ts` — `calculate()` and `evaluate()` fetch functions; base URL from `VITE_API_URL` env var
 - `hooks/useHistory.ts` — reads/writes history to `localStorage` (`calculator-history` key, max 50 entries)
-- `components/Calculator.tsx` — stateful root component; manages display, operands, API calls, and history
-- `components/Display.tsx` — stateless display panel (`data-testid="display-value"`); shows expression line (e.g. `53 +`) when an operator is active
+- `components/Calculator.tsx` — stateful root component; builds a token array (`Token[]`) as the user types, sends a single `/api/evaluate` request on `=`, calls `/api/calculate` for unary ops (sqrt)
+- `components/Display.tsx` — stateless display panel (`data-testid="display-value"`); shows the building expression (e.g. `5 + 3 ×`) above the current input
 - `components/History.tsx` — scrollable list of past calculations; clicking an entry restores its result
-- `components/Keypad.tsx` — stateless button grid
+- `components/Keypad.tsx` — stateless button grid (`data-testid="keypad"`)
 
-**API contract** — single endpoint `POST /api/calculate`:
+**API contract** — two endpoints:
+
+`POST /api/calculate` — single binary or unary operation:
 ```json
 // request
 { "operation": "add", "operand_a": 10, "operand_b": 5 }
@@ -61,7 +63,15 @@ npm run lint     # Lint
 { "error": "division by zero" }
 ```
 
-Operations: `add`, `subtract`, `multiply`, `divide`, `power`, `sqrt` (unary), `percentage`.
+`POST /api/evaluate` — multi-term expression, evaluated left-to-right:
+```json
+// request  (operands.length == operations.length + 1)
+{ "operands": [5, 3, 2], "operations": ["add", "multiply"] }
+// success
+{ "result": 11 }
+```
+
+Operations: `add`, `subtract`, `multiply`, `divide`, `power`, `sqrt` (unary, `/api/calculate` only), `percentage`.
 
 `operand_b` is a pointer in Go / optional in TypeScript to distinguish "not provided" from zero (needed for `sqrt` and `5 + 0`).
 

@@ -49,7 +49,7 @@ describe('Calculator', () => {
     expect(screen.getByText('5 +')).toBeInTheDocument();
   });
 
-  it('builds multi-term expression visually', () => {
+  it('builds multi-term expression visually without calling API', () => {
     render(<Calculator />);
     press('5');
     press('+');
@@ -62,11 +62,12 @@ describe('Calculator', () => {
     press('2');
     expect(display()).toHaveTextContent('2');
     // No API calls yet — expression just builds up
+    expect(api.evaluate).not.toHaveBeenCalled();
     expect(api.calculate).not.toHaveBeenCalled();
   });
 
   it('evaluates simple operation on equals: 5 + 3 = 8', async () => {
-    vi.mocked(api.calculate).mockResolvedValueOnce(8);
+    vi.mocked(api.evaluate).mockResolvedValueOnce(8);
 
     render(<Calculator />);
     press('5');
@@ -78,18 +79,15 @@ describe('Calculator', () => {
       expect(display()).toHaveTextContent('8');
     });
 
-    expect(api.calculate).toHaveBeenCalledTimes(1);
-    expect(api.calculate).toHaveBeenCalledWith({
-      operation: 'add',
-      operand_a: 5,
-      operand_b: 3,
+    expect(api.evaluate).toHaveBeenCalledTimes(1);
+    expect(api.evaluate).toHaveBeenCalledWith({
+      operands: [5, 3],
+      operations: ['add'],
     });
   });
 
-  it('evaluates 3 terms left-to-right: 5 + 3 + 2 = 10', async () => {
-    vi.mocked(api.calculate)
-      .mockResolvedValueOnce(8)   // 5 + 3
-      .mockResolvedValueOnce(10); // 8 + 2
+  it('evaluates 3 terms in a single request: 5 + 3 + 2 = 10', async () => {
+    vi.mocked(api.evaluate).mockResolvedValueOnce(10);
 
     render(<Calculator />);
     press('5');
@@ -99,7 +97,7 @@ describe('Calculator', () => {
     press('2');
 
     // No API calls yet
-    expect(api.calculate).not.toHaveBeenCalled();
+    expect(api.evaluate).not.toHaveBeenCalled();
     // Expression visible: "5 + 3 +"
     expect(screen.getByText('5 + 3 +')).toBeInTheDocument();
 
@@ -109,17 +107,15 @@ describe('Calculator', () => {
       expect(display()).toHaveTextContent('10');
     });
 
-    expect(api.calculate).toHaveBeenCalledTimes(2);
-    expect(api.calculate).toHaveBeenNthCalledWith(1, { operation: 'add', operand_a: 5, operand_b: 3 });
-    expect(api.calculate).toHaveBeenNthCalledWith(2, { operation: 'add', operand_a: 8, operand_b: 2 });
+    expect(api.evaluate).toHaveBeenCalledTimes(1);
+    expect(api.evaluate).toHaveBeenCalledWith({
+      operands: [5, 3, 2],
+      operations: ['add', 'add'],
+    });
   });
 
-  it('evaluates 5 terms: 1 + 2 + 3 + 4 + 5 = 15', async () => {
-    vi.mocked(api.calculate)
-      .mockResolvedValueOnce(3)    // 1 + 2
-      .mockResolvedValueOnce(6)    // 3 + 3
-      .mockResolvedValueOnce(10)   // 6 + 4
-      .mockResolvedValueOnce(15);  // 10 + 5
+  it('evaluates 5 terms in a single request: 1 + 2 + 3 + 4 + 5 = 15', async () => {
+    vi.mocked(api.evaluate).mockResolvedValueOnce(15);
 
     render(<Calculator />);
     press('1'); press('+');
@@ -128,7 +124,7 @@ describe('Calculator', () => {
     press('4'); press('+');
     press('5');
 
-    expect(api.calculate).not.toHaveBeenCalled();
+    expect(api.evaluate).not.toHaveBeenCalled();
 
     press('=');
 
@@ -136,19 +132,15 @@ describe('Calculator', () => {
       expect(display()).toHaveTextContent('15');
     });
 
-    expect(api.calculate).toHaveBeenCalledTimes(4);
-    expect(api.calculate).toHaveBeenNthCalledWith(1, { operation: 'add', operand_a: 1, operand_b: 2 });
-    expect(api.calculate).toHaveBeenNthCalledWith(2, { operation: 'add', operand_a: 3, operand_b: 3 });
-    expect(api.calculate).toHaveBeenNthCalledWith(3, { operation: 'add', operand_a: 6, operand_b: 4 });
-    expect(api.calculate).toHaveBeenNthCalledWith(4, { operation: 'add', operand_a: 10, operand_b: 5 });
+    expect(api.evaluate).toHaveBeenCalledTimes(1);
+    expect(api.evaluate).toHaveBeenCalledWith({
+      operands: [1, 2, 3, 4, 5],
+      operations: ['add', 'add', 'add', 'add'],
+    });
   });
 
   it('evaluates mixed operators: 10 × 2 − 5 + 3 ÷ 2 = 9', async () => {
-    vi.mocked(api.calculate)
-      .mockResolvedValueOnce(20)   // 10 × 2
-      .mockResolvedValueOnce(15)   // 20 − 5
-      .mockResolvedValueOnce(18)   // 15 + 3
-      .mockResolvedValueOnce(9);   // 18 ÷ 2
+    vi.mocked(api.evaluate).mockResolvedValueOnce(9);
 
     render(<Calculator />);
     press('1'); press('0'); press('×');
@@ -157,7 +149,7 @@ describe('Calculator', () => {
     press('3'); press('÷');
     press('2');
 
-    expect(api.calculate).not.toHaveBeenCalled();
+    expect(api.evaluate).not.toHaveBeenCalled();
 
     press('=');
 
@@ -165,17 +157,15 @@ describe('Calculator', () => {
       expect(display()).toHaveTextContent('9');
     });
 
-    expect(api.calculate).toHaveBeenCalledTimes(4);
-    expect(api.calculate).toHaveBeenNthCalledWith(1, { operation: 'multiply', operand_a: 10, operand_b: 2 });
-    expect(api.calculate).toHaveBeenNthCalledWith(2, { operation: 'subtract', operand_a: 20, operand_b: 5 });
-    expect(api.calculate).toHaveBeenNthCalledWith(3, { operation: 'add', operand_a: 15, operand_b: 3 });
-    expect(api.calculate).toHaveBeenNthCalledWith(4, { operation: 'divide', operand_a: 18, operand_b: 2 });
+    expect(api.evaluate).toHaveBeenCalledTimes(1);
+    expect(api.evaluate).toHaveBeenCalledWith({
+      operands: [10, 2, 5, 3, 2],
+      operations: ['multiply', 'subtract', 'add', 'divide'],
+    });
   });
 
-  it('shows error when evaluation fails mid-chain', async () => {
-    vi.mocked(api.calculate)
-      .mockResolvedValueOnce(12)   // 8 + 4
-      .mockRejectedValueOnce(new Error('division by zero')); // 12 ÷ 0
+  it('shows error when evaluation fails', async () => {
+    vi.mocked(api.evaluate).mockRejectedValueOnce(new Error('division by zero'));
 
     render(<Calculator />);
     press('8'); press('+');
@@ -187,11 +177,11 @@ describe('Calculator', () => {
       expect(screen.getByText('division by zero')).toBeInTheDocument();
     });
 
-    expect(api.calculate).toHaveBeenCalledTimes(2);
+    expect(api.evaluate).toHaveBeenCalledTimes(1);
   });
 
   it('shows expression with = after result', async () => {
-    vi.mocked(api.calculate).mockResolvedValueOnce(8);
+    vi.mocked(api.evaluate).mockResolvedValueOnce(8);
 
     render(<Calculator />);
     press('5'); press('+'); press('3');
@@ -206,7 +196,7 @@ describe('Calculator', () => {
   });
 
   it('starts fresh expression after result when digit pressed', async () => {
-    vi.mocked(api.calculate).mockResolvedValueOnce(8);
+    vi.mocked(api.evaluate).mockResolvedValueOnce(8);
 
     render(<Calculator />);
     press('5'); press('+'); press('3');
@@ -223,7 +213,7 @@ describe('Calculator', () => {
   });
 
   it('chains from result when operator pressed after =', async () => {
-    vi.mocked(api.calculate)
+    vi.mocked(api.evaluate)
       .mockResolvedValueOnce(8)   // 5 + 3
       .mockResolvedValueOnce(16); // 8 × 2
 
@@ -246,8 +236,9 @@ describe('Calculator', () => {
       expect(display()).toHaveTextContent('16');
     });
 
-    expect(api.calculate).toHaveBeenNthCalledWith(2, {
-      operation: 'multiply', operand_a: 8, operand_b: 2,
+    expect(api.evaluate).toHaveBeenNthCalledWith(2, {
+      operands: [8, 2],
+      operations: ['multiply'],
     });
   });
 
