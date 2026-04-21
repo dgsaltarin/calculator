@@ -1,8 +1,20 @@
 import { useState } from 'react';
 import { calculate } from '../api/calculator';
 import type { Operation } from '../types';
+import { useHistory } from '../hooks/useHistory';
 import { Display } from './Display';
+import { History } from './History';
 import { Keypad } from './Keypad';
+
+const OPERATOR_SYMBOL: Record<Operation, string> = {
+  add: '+',
+  subtract: '−',
+  multiply: '×',
+  divide: '÷',
+  power: '^',
+  sqrt: '√',
+  percentage: '%',
+};
 
 type CalculatorState = {
   display: string;
@@ -23,6 +35,7 @@ const INITIAL_STATE: CalculatorState = {
 export function Calculator() {
   const [state, setState] = useState<CalculatorState>(INITIAL_STATE);
   const [loading, setLoading] = useState(false);
+  const { history, addEntry, clearHistory } = useHistory();
 
   function handleDigit(digit: string) {
     setState((prev) => {
@@ -71,9 +84,11 @@ export function Calculator() {
     setLoading(true);
     try {
       const result = await calculate({ operation: 'sqrt', operand_a: operand });
+      const formatted = formatResult(result);
+      addEntry(`√${operand}`, result);
       setState({
         ...INITIAL_STATE,
-        display: formatResult(result),
+        display: formatted,
         firstOperand: result,
       });
     } catch (err) {
@@ -98,9 +113,11 @@ export function Calculator() {
         operand_a: firstOperand,
         operand_b: secondOperand,
       });
+      const formatted = formatResult(result);
+      addEntry(`${firstOperand} ${OPERATOR_SYMBOL[currentOperation]} ${secondOperand}`, result);
       setState({
         ...INITIAL_STATE,
-        display: formatResult(result),
+        display: formatted,
         firstOperand: result,
       });
     } catch (err) {
@@ -118,17 +135,41 @@ export function Calculator() {
     setState(INITIAL_STATE);
   }
 
+  function handleSelectHistory(result: number) {
+    setState({
+      ...INITIAL_STATE,
+      display: formatResult(result),
+      firstOperand: result,
+    });
+  }
+
+  const expression =
+    state.firstOperand !== null && state.currentOperation !== null
+      ? `${state.firstOperand} ${OPERATOR_SYMBOL[state.currentOperation]}`
+      : null;
+
   return (
-    <div className="bg-black rounded-3xl p-6 w-80 shadow-2xl">
-      <Display value={loading ? '…' : state.display} error={state.error} />
-      <Keypad
-        onDigit={handleDigit}
-        onOperator={handleOperator}
-        onEquals={handleEquals}
-        onClear={handleClear}
-        onDecimal={handleDecimal}
-        onSqrt={handleSqrt}
-        onToggleSign={handleToggleSign}
+    <div className="flex flex-col items-center">
+      <div className="bg-black rounded-3xl p-6 w-80 shadow-2xl">
+        <Display
+          value={loading ? '…' : state.display}
+          expression={expression}
+          error={state.error}
+        />
+        <Keypad
+          onDigit={handleDigit}
+          onOperator={handleOperator}
+          onEquals={handleEquals}
+          onClear={handleClear}
+          onDecimal={handleDecimal}
+          onSqrt={handleSqrt}
+          onToggleSign={handleToggleSign}
+        />
+      </div>
+      <History
+        entries={history}
+        onSelect={handleSelectHistory}
+        onClear={clearHistory}
       />
     </div>
   );

@@ -20,3 +20,9 @@ export interface CalculateResponse {
 export interface ErrorResponse {
   error: string;
 }
+
+export interface HistoryEntry {
+  id: string;
+  expression: string;
+  result: number;
+}

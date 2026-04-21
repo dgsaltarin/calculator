@@ -104,10 +104,18 @@ Performs an arithmetic operation.
 
 Returns `{ "status": "ok" }` when the service is running.
 
+## Features
+
+- **Basic operations** — addition, subtraction, multiplication, division
+- **Advanced operations** — exponentiation, square root, percentage
+- **Expression display** — shows the first operand and operator while entering the second number (e.g. `53 +`)
+- **Calculation history** — completed calculations are saved to `localStorage` and shown below the calculator. Clicking an entry loads its result into the display. History persists across page refreshes and is capped at 50 entries.
+
 ## Design decisions
 
 - **Single endpoint** — All operations share the same request/response shape, so one `POST /api/calculate` endpoint is cleaner than per-operation routes.
 - **Go standard library only** — Go 1.22+ `net/http` supports method-based routing, eliminating the need for third-party routers.
 - **`operand_b` as optional pointer** — Distinguishes "not provided" from zero, which matters for `sqrt` and for correctly handling `5 + 0`.
+- **History in `localStorage`** — no backend storage needed; history is per-browser and survives page refreshes without any server round-trips.
 - **Tailwind CSS v4** — Utility-first styling with no custom CSS files; configured via the `@tailwindcss/vite` plugin.
 - **Vite** — Used instead of Create React App (which is deprecated) for faster builds and HMR.

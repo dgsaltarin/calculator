@@ -43,8 +43,10 @@ npm run lint     # Lint
 
 - `types/` — shared TypeScript types (`Operation`, request/response interfaces)
 - `api/calculator.ts` — single `calculate()` fetch function; base URL from `VITE_API_URL` env var
-- `components/Calculator.tsx` — stateful root component; manages display, operands, and API calls
-- `components/Display.tsx` — stateless display panel (`data-testid="display-value"`)
+- `hooks/useHistory.ts` — reads/writes history to `localStorage` (`calculator-history` key, max 50 entries)
+- `components/Calculator.tsx` — stateful root component; manages display, operands, API calls, and history
+- `components/Display.tsx` — stateless display panel (`data-testid="display-value"`); shows expression line (e.g. `53 +`) when an operator is active
+- `components/History.tsx` — scrollable list of past calculations; clicking an entry restores its result
 - `components/Keypad.tsx` — stateless button grid
 
 **API contract** — single endpoint `POST /api/calculate`:
