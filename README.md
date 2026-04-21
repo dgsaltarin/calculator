@@ -6,14 +6,32 @@ A full-stack calculator application with a React (TypeScript) frontend and a Go 
 
 ```
 calculator/
-├── backend/       # Go REST API — standard library, no frameworks
-├── frontend/      # React + TypeScript + Tailwind CSS (Vite)
+├── backend/                  # Go REST API — standard library, clean architecture
+│   ├── main.go               # Entry point: read config, start server
+│   ├── model/                # Domain types: Operation, request/response DTOs
+│   ├── service/              # Business logic: Calculator interface + implementation
+│   ├── handler/              # HTTP layer: request decoding, response encoding
+│   ├── middleware/            # Cross-cutting concerns (CORS)
+│   └── server/               # Composition root: wires dependencies, registers routes
+├── frontend/                 # React + TypeScript + Tailwind CSS (Vite)
 ├── scripts/
-│   └── dev.sh     # Runs backend in Docker + frontend dev server
+│   └── dev.sh                # Runs backend in Docker + frontend dev server
 └── docker-compose.yml
 ```
 
 The frontend sends every calculation to the backend via `POST /api/calculate`. No math is performed client-side.
+
+### Why this architecture
+
+The backend follows **clean architecture** principles, where each layer has a single responsibility and dependencies point inward (handler → service → model):
+
+- **Testability** — The handler depends on a `Calculator` interface, not the concrete service. Handler tests use a mock to verify HTTP behavior (status codes, JSON shape) without involving real business logic. Service tests verify math in isolation. Each layer is tested independently.
+
+- **Separation of concerns** — CORS lives in a middleware that wraps the entire mux, rather than being duplicated in every handler. JSON encoding helpers are extracted into `response.go`. Route registration and dependency wiring happen in `server/server.go`, keeping `main.go` minimal.
+
+- **Type safety** — Operations are a typed `Operation` string with `IsValid()` and `RequiresSecondOperand()` methods, replacing raw string comparisons and eliminating six duplicated `if b == nil` guards in the service layer.
+
+- **Extensibility** — Adding a new operation means adding a constant to `model/operation.go` and a `case` in the service. No handler changes needed. Swapping the calculator implementation (e.g., for a version that logs to a database) only requires passing a different `Calculator` to the handler.
 
 ## Prerequisites
 
@@ -113,9 +131,11 @@ Returns `{ "status": "ok" }` when the service is running.
 
 ## Design decisions
 
+- **Clean architecture in the backend** — Layered with dependency injection via interfaces. Handler tests use mocks, service tests verify pure logic, middleware tests verify CORS. Each layer can change independently.
 - **Single endpoint** — All operations share the same request/response shape, so one `POST /api/calculate` endpoint is cleaner than per-operation routes.
-- **Go standard library only** — Go 1.22+ `net/http` supports method-based routing, eliminating the need for third-party routers.
+- **Go standard library only** — Go 1.22+ `net/http` supports method-based routing, eliminating the need for third-party routers. The `server/server.go` composition root wires dependencies without a DI framework.
+- **Typed operations** — `type Operation string` with `IsValid()` and `RequiresSecondOperand()` methods. Centralizes validation, provides compile-time constants, and eliminates duplicated nil-checks in the service.
 - **`operand_b` as optional pointer** — Distinguishes "not provided" from zero, which matters for `sqrt` and for correctly handling `5 + 0`.
-- **History in `localStorage`** — no backend storage needed; history is per-browser and survives page refreshes without any server round-trips.
+- **History in `localStorage`** — No backend storage needed; history is per-browser and survives page refreshes without any server round-trips.
 - **Tailwind CSS v4** — Utility-first styling with no custom CSS files; configured via the `@tailwindcss/vite` plugin.
 - **Vite** — Used instead of Create React App (which is deprecated) for faster builds and HMR.

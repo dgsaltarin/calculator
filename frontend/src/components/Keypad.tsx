@@ -61,7 +61,7 @@ export function Keypad({
   };
 
   return (
-    <div className="grid grid-cols-4 gap-3">
+    <div data-testid="keypad" className="grid grid-cols-4 gap-3">
       {buttons.map(({ label, action, variant, wide }) => (
         <button
           key={label}

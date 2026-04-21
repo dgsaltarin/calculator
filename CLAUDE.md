@@ -32,12 +32,14 @@ npm run lint     # Lint
 
 ## Architecture
 
-**Backend** (`backend/`) — pure Go standard library, no frameworks.
+**Backend** (`backend/`) — pure Go standard library, clean architecture with dependency injection.
 
-- `model/` — request/response structs (`CalculateRequest`, `CalculateResponse`, `ErrorResponse`)
-- `service/` — pure business logic, no HTTP awareness. `Calculate(op, a, b)` is the entry point
-- `handler/` — HTTP layer: JSON decode, call service, JSON encode, CORS headers
-- `main.go` — registers routes and starts the server
+- `model/` — `Operation` typed string with constants + validation methods, request/response DTOs
+- `service/` — `Calculator` interface + implementation. Pure business logic, no HTTP awareness
+- `handler/` — HTTP handler struct with injected `Calculator` interface; `response.go` has JSON helpers
+- `middleware/` — CORS middleware wrapping the entire mux
+- `server/` — composition root: wires dependencies, registers routes, returns `http.Handler`
+- `main.go` — reads config and starts the server
 
 **Frontend** (`frontend/src/`) — React 19, TypeScript, Tailwind CSS v4, Vite.
 
@@ -65,8 +67,12 @@ Operations: `add`, `subtract`, `multiply`, `divide`, `power`, `sqrt` (unary), `p
 
 ## Testing approach
 
-- **Backend**: standard `testing` package, table-driven tests. Service tests are pure unit tests; handler tests use `httptest.NewRecorder`.
+- **Backend**: standard `testing` package, table-driven tests. Service tests are pure unit tests. Handler tests use a `mockCalculator` to test HTTP concerns in isolation. CORS tests are in `middleware/`.
 - **Frontend**: Vitest + React Testing Library. API calls are mocked with `vi.mock('../../api/calculator')`. Test setup in `src/test/setup.ts`.
+
+## Code style
+
+Only comment complex logic or explicit design decisions. Functions and structs should be self-explanatory through naming.
 
 ## npm cache issue
 

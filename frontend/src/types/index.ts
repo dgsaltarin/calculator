@@ -17,6 +17,11 @@ export interface CalculateResponse {
   result: number;
 }
 
+export interface EvaluateRequest {
+  operands: number[];
+  operations: Operation[];
+}
+
 export interface ErrorResponse {
   error: string;
 }

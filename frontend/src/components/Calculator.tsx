@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { calculate } from '../api/calculator';
+import { calculate, evaluate } from '../api/calculator';
 import type { Operation } from '../types';
 import { useHistory } from '../hooks/useHistory';
 import { Display } from './Display';
@@ -16,21 +16,37 @@ const OPERATOR_SYMBOL: Record<Operation, string> = {
   percentage: '%',
 };
 
+type Token = { type: 'number'; value: number } | { type: 'operator'; value: Operation };
+
 type CalculatorState = {
-  display: string;
-  firstOperand: number | null;
-  currentOperation: Operation | null;
-  waitingForSecond: boolean;
+  tokens: Token[];
+  currentInput: string;
+  hasResult: boolean;
   error: string | null;
 };
 
 const INITIAL_STATE: CalculatorState = {
-  display: '0',
-  firstOperand: null,
-  currentOperation: null,
-  waitingForSecond: false,
+  tokens: [],
+  currentInput: '0',
+  hasResult: false,
   error: null,
 };
+
+function tokensToString(tokens: Token[]): string {
+  return tokens
+    .map((t) => (t.type === 'number' ? String(t.value) : ` ${OPERATOR_SYMBOL[t.value]} `))
+    .join('');
+}
+
+function tokensToRequest(tokens: Token[]) {
+  const operands: number[] = [];
+  const operations: Operation[] = [];
+  for (const t of tokens) {
+    if (t.type === 'number') operands.push(t.value);
+    else operations.push(t.value);
+  }
+  return { operands, operations };
+}
 
 export function Calculator() {
   const [state, setState] = useState<CalculatorState>(INITIAL_STATE);
@@ -39,57 +55,75 @@ export function Calculator() {
 
   function handleDigit(digit: string) {
     setState((prev) => {
-      if (prev.waitingForSecond) {
-        return { ...prev, display: digit, waitingForSecond: false, error: null };
+      // After a result, start a fresh expression
+      if (prev.hasResult) {
+        return { ...INITIAL_STATE, currentInput: digit };
       }
-      const newDisplay =
-        prev.display === '0' ? digit : prev.display + digit;
-      return { ...prev, display: newDisplay, error: null };
+      const newInput = prev.currentInput === '0' ? digit : prev.currentInput + digit;
+      return { ...prev, currentInput: newInput, error: null };
     });
   }
 
   function handleDecimal() {
     setState((prev) => {
-      if (prev.waitingForSecond) {
-        return { ...prev, display: '0.', waitingForSecond: false, error: null };
+      if (prev.hasResult) {
+        return { ...INITIAL_STATE, currentInput: '0.' };
       }
-      if (prev.display.includes('.')) return prev;
-      return { ...prev, display: prev.display + '.', error: null };
+      if (prev.currentInput.includes('.')) return prev;
+      return { ...prev, currentInput: prev.currentInput + '.', error: null };
     });
   }
 
   function handleToggleSign() {
     setState((prev) => {
-      const val = parseFloat(prev.display);
+      const val = parseFloat(prev.currentInput);
       if (isNaN(val)) return prev;
-      return { ...prev, display: String(val * -1) };
+      return { ...prev, currentInput: String(val * -1) };
     });
   }
 
   function handleOperator(op: Operation) {
     setState((prev) => {
-      const current = parseFloat(prev.display);
+      const num = parseFloat(prev.currentInput);
+      if (isNaN(num)) return prev;
+
+      // After a result, continue the chain with the result as first operand
+      if (prev.hasResult) {
+        return {
+          tokens: [
+            { type: 'number', value: num },
+            { type: 'operator', value: op },
+          ],
+          currentInput: '0',
+          hasResult: false,
+          error: null,
+        };
+      }
+
       return {
-        ...prev,
-        firstOperand: current,
-        currentOperation: op,
-        waitingForSecond: true,
+        tokens: [
+          ...prev.tokens,
+          { type: 'number', value: num },
+          { type: 'operator', value: op },
+        ],
+        currentInput: '0',
+        hasResult: false,
         error: null,
       };
     });
   }
 
   async function handleSqrt() {
-    const operand = parseFloat(state.display);
+    const operand = parseFloat(state.currentInput);
     setLoading(true);
     try {
       const result = await calculate({ operation: 'sqrt', operand_a: operand });
-      const formatted = formatResult(result);
       addEntry(`√${operand}`, result);
       setState({
-        ...INITIAL_STATE,
-        display: formatted,
-        firstOperand: result,
+        tokens: [],
+        currentInput: formatResult(result),
+        hasResult: true,
+        error: null,
       });
     } catch (err) {
       setState((prev) => ({
@@ -102,29 +136,28 @@ export function Calculator() {
   }
 
   async function handleEquals() {
-    const { firstOperand, currentOperation, display } = state;
-    if (firstOperand === null || currentOperation === null) return;
+    const num = parseFloat(state.currentInput);
+    const allTokens: Token[] = [...state.tokens, { type: 'number', value: num }];
 
-    const secondOperand = parseFloat(display);
+    // Need at least one operator (number op number)
+    if (allTokens.length < 3) return;
+
     setLoading(true);
     try {
-      const result = await calculate({
-        operation: currentOperation,
-        operand_a: firstOperand,
-        operand_b: secondOperand,
-      });
+      const result = await evaluate(tokensToRequest(allTokens));
       const formatted = formatResult(result);
-      addEntry(`${firstOperand} ${OPERATOR_SYMBOL[currentOperation]} ${secondOperand}`, result);
+      const expressionStr = tokensToString(allTokens);
+      addEntry(expressionStr, result);
       setState({
-        ...INITIAL_STATE,
-        display: formatted,
-        firstOperand: result,
+        tokens: allTokens,
+        currentInput: formatted,
+        hasResult: true,
+        error: null,
       });
     } catch (err) {
       setState((prev) => ({
         ...prev,
         error: err instanceof Error ? err.message : 'Error',
-        waitingForSecond: false,
       }));
     } finally {
       setLoading(false);
@@ -137,23 +170,24 @@ export function Calculator() {
 
   function handleSelectHistory(result: number) {
     setState({
-      ...INITIAL_STATE,
-      display: formatResult(result),
-      firstOperand: result,
+      tokens: [],
+      currentInput: formatResult(result),
+      hasResult: true,
+      error: null,
     });
   }
 
-  const expression =
-    state.firstOperand !== null && state.currentOperation !== null
-      ? `${state.firstOperand} ${OPERATOR_SYMBOL[state.currentOperation]}`
-      : null;
+  // Build expression string for display
+  const expression = state.tokens.length > 0
+    ? tokensToString(state.tokens)
+    : null;
 
   return (
     <div className="flex flex-col items-center">
       <div className="bg-black rounded-3xl p-6 w-80 shadow-2xl">
         <Display
-          value={loading ? '…' : state.display}
-          expression={expression}
+          value={loading ? '…' : state.currentInput}
+          expression={state.hasResult && expression ? `${expression} =` : expression}
           error={state.error}
         />
         <Keypad
@@ -176,7 +210,5 @@ export function Calculator() {
 }
 
 function formatResult(value: number): string {
-  // Avoid floating point display artifacts
-  const str = String(parseFloat(value.toPrecision(12)));
-  return str;
+  return String(parseFloat(value.toPrecision(12)));
 }
